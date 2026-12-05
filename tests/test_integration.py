@@ -228,3 +228,23 @@ def test_version_matches_the_plugin_manifests():
     assert plugin["version"] == listed[plugin["name"]] == vc.VERSION
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert f"## {vc.VERSION}" in changelog
+
+
+@pytest.mark.parametrize("proxy", ["http://proxy.test:3128", None])
+def test_all_broken_behind_an_ignored_proxy_names_the_flag(tmp_path, server, capsys, monkeypatch, proxy):
+    for var in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"):
+        monkeypatch.delenv(var, raising=False)
+    if proxy:
+        monkeypatch.setenv("HTTPS_PROXY", proxy)
+    path = tmp_path / "c.json"
+    path.write_text(json.dumps([{"claim": "anything at all", "source_url": server.url("/x")}]), encoding="utf-8")
+    vc.main([str(path), "--retries", "0", "--per-host-delay", "0", "--no-wayback"])
+    err = capsys.readouterr().err
+    assert ("--proxy-from-env" in err) == bool(proxy), err
+
+
+def test_no_arguments_prints_a_short_start(capsys):
+    assert vc.main([]) == vc.EXIT_USAGE
+    err = capsys.readouterr().err
+    assert "cited docs/examples/sample-draft.md" in err and "cited --help" in err
+    assert len(err.splitlines()) <= 6, err

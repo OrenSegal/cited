@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import traceback
 import urllib.parse
@@ -411,6 +412,12 @@ def _print_table(rows: list[dict[str, Any]], counts: dict[str, int], offline_mis
 
 
 def main(argv: list[str] | None = None) -> int:
+    if not (sys.argv[1:] if argv is None else argv):
+        print("cited: checks that each claim is on the page it cites.\n"
+              "  cited DRAFT.md            check every cited link in a markdown draft\n"
+              "  cited CLAIMS.json --json  check a claims file, machine-readable\n"
+              "Try: cited docs/examples/sample-draft.md   (all options: cited --help)", file=sys.stderr)
+        return EXIT_USAGE
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.offline and not args.cache:
@@ -503,6 +510,10 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.write("\n")
     else:
         _print_table(rows, counts, offline_misses, args.strict)
+        proxy = next((v for v in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy") if os.environ.get(v)), None)
+        if proxy and not args.proxy_from_env and rows and counts.get(TIER_BROKEN) == len(rows):
+            log(f"every source failed and {proxy} is set, which cited ignores by default. If this machine "
+                "reaches the web only through that proxy, rerun with --proxy-from-env (SECURITY.md says what it relaxes).")
         if draft and excluded:
             print(f"\n{plural(len(excluded), 'link')} in the draft {agree(len(excluded), 'was', 'were')} "
                   "not checked: no claim attached "
