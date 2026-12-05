@@ -1,9 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.5.1
 
 ### Added
 
+- Listing metadata: a homepage and the required programs in the SKILL.md frontmatter, and a Gemini CLI extension manifest, `gemini-extension.json` (0783cad).
+- `docs/decisions.md` records the design decisions, and the README has a component diagram (a75145d).
 - `cited` with no arguments prints a 4-line start (two forms and the sample draft) instead of an argparse error. Exit code stays 2.
 - When every source fails and `HTTPS_PROXY` or `HTTP_PROXY` is set, cited says on stderr that it ignores the proxy by default and names `--proxy-from-env`. Before, it only said "find a working source".
 - `bench/`: 29 hand-labelled claims against the recorded RFC 2606 page and `bench/run.py`, which prints recall and false-positive counts offline. `tests/test_bench.py` pins the numbers.
@@ -13,6 +15,10 @@
 
 ### Changed
 
+- This repository is the only copy of cited. The sous marketplace installs it from here with a `github` source pinned to one commit (2e5552b).
+- Agent harness: `.claude/CLAUDE.md` (it moved from the repo root, where `claude plugin validate --strict` fails on it), `.brigade/config.yaml` gates, and a fast-gates hook that runs on bash 3.2 (5d45401, 1082c3a, cb40f2c).
+- CI installs Claude Code 2.1.322 for `claude plugin validate --strict`. 2.1.337 fails `--strict` on the `bin/` folder (cb40f2c).
+- README: the first screen says what cited is, who it is for, the benchmark number with its interval, and one command (07ec0f8, bd29727).
 - CI: workflow actions are pinned to full commit shas (same majors: checkout v7, setup-python v7, setup-node v7).
 - `bench/run.py` also prints 95% bootstrap intervals over claims for recall and precision (2000 resamples, seed 0).
 - `hosted/`: pages and certificates carry an inline favicon (the CSP now allows `img-src data:`), the landing page has a meta description, and 404 pages link back to the form.
