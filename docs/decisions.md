@@ -123,9 +123,11 @@ gate. The placeholder Buy link was replaced by hiding the links.
 **Consequences.** The app can be deployed before Stripe exists. With the lane
 on, each demo uses a rate-limit slot (10 per address per 10 minutes) and
 fetches up to N sources; nothing else bounds it, so N should stay small. The
-app is not deployed yet. The copy of cited inside sous ships without
-`hosted/` (sous PR #30), so plugin installs never get the app or its Stripe
-webhook, which is tested only against a fixture.
+app is not deployed yet. Until 2026-12-05 the copy of cited inside sous
+shipped without `hosted/` (sous PR #30). sous now installs this repository
+itself (sous `docs/decisions.md`, entry 6), so a plugin install has `hosted/`
+on disk. The plugin never runs it. The Stripe webhook is still tested only
+against a fixture.
 
 **Evidence.** [PR #21](https://github.com/OrenSegal/cited/pull/21) (a6718f6);
 [PR #11](https://github.com/OrenSegal/cited/pull/11) (785cb7d);

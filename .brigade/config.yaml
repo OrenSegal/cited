@@ -8,6 +8,5 @@ stacks:
     verify: python -m pytest tests -v
   shell:
     fast: shellcheck bin/cited
-  # disabled: claude plugin validate .claude-plugin/plugin.json --strict && claude plugin validate .claude-plugin/marketplace.json --strict && claude plugin validate commands --strict && claude plugin validate skills --strict
-  # Reason: CI installs the latest @anthropic-ai/claude-code. Claude Code 2.1.337 (this box, 2026-12-05) warns that
-  # bin/ files are refused on claude.ai, and --strict fails plugin.json on the clean main branch. CI passed on 2026-11-27.
+  plugin:
+    fast: for t in .claude-plugin/plugin.json .claude-plugin/marketplace.json commands skills; do npx -y @anthropic-ai/claude-code@2.1.322 plugin validate "$t" --strict || exit 1; done

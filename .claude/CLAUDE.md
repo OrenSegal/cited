@@ -17,7 +17,7 @@ python -m pytest tests -v
 - Use `python -m ruff`. The `ruff` on PATH can be a different version than the version that `requirements-dev.txt` pins.
 - `.claude/hooks/fast-gates.sh` runs the `fast` commands of `.brigade/config.yaml` before `git commit` and `git push`. It blocks the command when a gate fails. It does not run pytest (`verify`). Run pytest yourself.
 - Change gate commands in `.brigade/config.yaml` only.
-- CI also runs `claude plugin validate ... --strict` (job `validate`). This gate is not in the hook. Run it before you change `.claude-plugin/`, `commands/`, `skills/` or `bin/`. Reason: Claude Code 2.1.337 fails `plugin.json` because `bin/` holds files, and CI installs the latest Claude Code.
+- CI also runs `claude plugin validate ... --strict` (job `validate`) with Claude Code 2.1.322. The hook runs the same check through `npx`. Use 2.1.322: Claude Code 2.1.337 warns on the `bin/` folder, and `--strict` then fails.
 
 Reason: in the last 100 workflow runs (to 2026-12-05), 1 CI run failed at the `Test` step (run 37985037717). The other failure was a Dependabot run.
 
@@ -30,6 +30,6 @@ Reason: in the last 100 workflow runs (to 2026-12-05), 1 CI run failed at the `T
 
 Each number in a doc, CHANGELOG or commit message must come from a file or a command run in the session. Put the file path or the command next to the number. Reason: commits 6fe76c7 ("Correct the count of misses that pass as verified") and 9ceab24 ("Fix changelog duplicate and README benchmark wording") corrected such numbers.
 
-## Copies of this code
+## How sous ships this plugin
 
-`OrenSegal/sous` holds a copy in `plugins/cited`. This repository is the source of truth (`sous/docs/decisions.md`, entry 6). Make each change here first. The sous copy is synced by hand and excludes `hosted/`, `api/` and `vercel.json`.
+This repository is the only copy of cited. The sous marketplace installs it from here with a `github` source pinned to one commit (`sous/docs/decisions.md`, entry 6). A change reaches sous users only after someone sets that `sha` in `sous/.claude-plugin/marketplace.json`. An install copies the whole repository, `hosted/` included, so keep secrets and large files out of it.

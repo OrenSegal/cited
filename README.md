@@ -60,6 +60,8 @@ As a Claude Code plugin:
 /plugin install cited@cited
 ```
 
+If you use the [sous](https://github.com/OrenSegal/sous) marketplace, `/plugin install cited@sous` installs this repo at the commit that sous pins.
+
 This adds the `cited` skill, the `/cited:check` command, and puts `cited` on the Bash tool's PATH while the plugin is enabled.
 
 Without Claude Code, clone the repo and run `bin/cited` (or `python3 skills/cited/scripts/verify_claims.py`). There is nothing to install.
@@ -231,7 +233,7 @@ cited fetches URLs an agent wrote, so it treats them as hostile. Only `http` and
 
 ## Hosted app
 
-`hosted/` holds a certificate web app (Vercel + Supabase + Stripe). **It is not deployed**: there is no public URL, nothing has been sold through it, and its demo lane is off unless `CITED_DEMO_MAX_CLAIMS` is set. It runs locally; see [hosted/README.md](hosted/README.md).
+`hosted/` holds a certificate web app (Vercel + Supabase + Stripe). **It is not deployed**: there is no public URL, nothing has been sold through it, and its demo lane is off unless `CITED_DEMO_MAX_CLAIMS` is set. It runs locally; see [hosted/README.md](hosted/README.md). A plugin install copies the whole repo, so `hosted/` is on disk after an install, but the plugin never runs it.
 
 ## Limitations
 
