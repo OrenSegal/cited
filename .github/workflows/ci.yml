@@ -48,7 +48,7 @@ jobs:
         with:
           node-version: "22"
       - name: Install Claude Code
-        run: npm install -g @anthropic-ai/claude-code
+        run: npm install -g @anthropic-ai/claude-code@2.1.322  # pinned as in sous: 2.1.337 fails --strict on bin/
       - name: Validate plugin manifest
         run: claude plugin validate .claude-plugin/plugin.json --strict
       - name: Validate marketplace catalog
