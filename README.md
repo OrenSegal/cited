@@ -28,8 +28,6 @@ flowchart LR
   SF --> PT["page_text.py"]
   CLI --> TC["tiering_core.py: containment, specifics, tiers"]
   CLI -->|"--certificate"| CERT["certificate.py"]
-  WEB["hosted/webapp.py (not deployed)"] --> CLI
-  WEB --> ST["hosted/storage.py: local or Supabase"]
 ```
 
 Why it is built this way, with the alternatives that were rejected:
@@ -233,7 +231,7 @@ cited fetches URLs an agent wrote, so it treats them as hostile. Only `http` and
 
 ## Hosted app
 
-`hosted/` holds a certificate web app (Vercel + Supabase + Stripe). **It is not deployed**: there is no public URL, nothing has been sold through it, and its demo lane is off unless `CITED_DEMO_MAX_CLAIMS` is set. It runs locally; see [hosted/README.md](hosted/README.md). A plugin install copies the whole repo, so `hosted/` is on disk after an install, but the plugin never runs it.
+The certificate web app (Vercel + Supabase + Stripe) is in its own repository: [OrenSegal/cited-hosted](https://github.com/OrenSegal/cited-hosted). **It is not deployed.** It moved out of this repository with its history, so a plugin install does not copy it.
 
 ## Limitations
 

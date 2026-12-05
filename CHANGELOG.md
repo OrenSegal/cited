@@ -22,6 +22,10 @@
 
 - Removed a duplicated `Fixed` block under 0.5.0.
 
+### Removed
+
+- The hosted web app moved to [OrenSegal/cited-hosted](https://github.com/OrenSegal/cited-hosted) with its history: `hosted/`, `api/index.py`, `vercel.json`, `tests/test_hosted.py` and `tests/test_recheck.py`. A plugin install no longer copies them: Claude Code 2.1.322 installed 84 files at fdb80a7 and installs 73 after the move (temporary HOME, `find . -type f | wc -l` in the install path). `python -m pytest tests -q`: 299 passed before, 231 after; the 68 hosted tests pass in cited-hosted.
+
 ## 0.5.0
 
 ### Added

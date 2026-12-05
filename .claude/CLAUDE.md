@@ -32,4 +32,4 @@ Each number in a doc, CHANGELOG or commit message must come from a file or a com
 
 ## How sous ships this plugin
 
-This repository is the only copy of cited. The sous marketplace installs it from here with a `github` source pinned to one commit (`sous/docs/decisions.md`, entry 6). A change reaches sous users only after someone sets that `sha` in `sous/.claude-plugin/marketplace.json`. An install copies the whole repository, `hosted/` included, so keep secrets and large files out of it.
+This repository is the only copy of cited. The sous marketplace installs it from here with a `github` source pinned to one commit (`sous/docs/decisions.md`, entry 6). A change reaches sous users only after someone sets that `sha` in `sous/.claude-plugin/marketplace.json`. An install copies the whole repository, so keep secrets and large files out of it. The web app lives in OrenSegal/cited-hosted; do not add it back here.

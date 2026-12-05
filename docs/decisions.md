@@ -127,7 +127,9 @@ app is not deployed yet. Until 2026-12-05 the copy of cited inside sous
 shipped without `hosted/` (sous PR #30). sous now installs this repository
 itself (sous `docs/decisions.md`, entry 6), so a plugin install has `hosted/`
 on disk. The plugin never runs it. The Stripe webhook is still tested only
-against a fixture.
+against a fixture. On 2026-12-05 `hosted/`, `api/index.py`, `vercel.json` and
+the hosted tests moved to OrenSegal/cited-hosted with their history, so a
+plugin install no longer has them.
 
 **Evidence.** [PR #21](https://github.com/OrenSegal/cited/pull/21) (a6718f6);
 [PR #11](https://github.com/OrenSegal/cited/pull/11) (785cb7d);

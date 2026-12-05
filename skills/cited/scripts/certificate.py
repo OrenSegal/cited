@@ -45,7 +45,7 @@ ICON = ('<link rel="icon" href="data:image/svg+xml,'
         "%3Cpath d='M9 16.5l4.5 4.5L23 11' fill='none' stroke='%23f7f5f0' stroke-width='3.2' "
         "stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\">")
 
-# Shared with the hosted pages (hosted/webapp.py), so a certificate and the
+# Shared with the hosted pages (OrenSegal/cited-hosted), so a certificate and the
 # form that made it read as one product. Light and dark follow the reader's
 # system setting; tier colours keep one meaning in both.
 CSS = """
