@@ -286,6 +286,12 @@ def test_swapped_subject_and_object_is_not_verified():
                  "Initech acquired Globex for $5 billion in cash and stock in 2020.") != TIER_VERIFIED
 
 
+@pytest.mark.xfail(strict=True, reason="numbers swapped between like phrases in one sentence pass; see README Limitations")
+def test_percentages_swapped_inside_one_sentence_are_not_verified():
+    assert _tier("The company reports 15% growth in Texas and 40% growth in Ohio.",
+                 "The company reports 40% growth in Texas and 15% growth in Ohio.") != TIER_VERIFIED
+
+
 def test_possessive_form_of_a_name_on_the_page_is_the_same_name():
     assert _tier("The round was led by Sequoia's growth fund this spring.",
                  "The round was led by Sequoia and its growth fund this spring.") == TIER_VERIFIED
