@@ -58,7 +58,7 @@ As a Claude Code plugin:
 /plugin install cited@cited
 ```
 
-If you use the [sous](https://github.com/OrenSegal/sous) marketplace, `/plugin install cited@sous` installs this repo at the commit that sous pins.
+The [sous](https://github.com/OrenSegal/sous) marketplace has its own copy of cited (`plugins/cited` there, version 0.5.0), so `/plugin install cited@sous` does not install this repo. Install from here to get the current version.
 
 This adds the `cited` skill, the `/cited:check` command, and puts `cited` on the Bash tool's PATH while the plugin is enabled.
 

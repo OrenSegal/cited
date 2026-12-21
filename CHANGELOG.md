@@ -12,9 +12,9 @@
 ### Changed
 
 - No retry starts that could end more than 60 seconds after the first attempt at a URL, and a host that fails 3 fetches in a row is skipped for the rest of the run. HTTP 429 does not count as a failure, so those claims stay `snippet_only`.
-
 - `bench/run.py` also prints the tier of every claim by label, recall counting `unsupported` alone with its interval, and two baselines on the same claims (flag everything; flag unless the claim is a verbatim substring of the page). The README first screen and Results state them, including that the verbatim baseline's recall is higher.
 - CI also runs the tests on Python 3.14.
+- README, `.claude/CLAUDE.md` and `docs/decisions.md` said the sous marketplace installs this repository at a pinned commit. It does not: sous `main` ships its own copy, `plugins/cited` at 0.5.0. The docs now say so.
 - README: the tier table said any HTTP 403 gives `snippet_only`. It does only for the sites on the built-in list; a 403 from another site is `broken`. The table now says so.
 - The plugin manifest no longer lists `fact-checking` as a keyword: cited checks containment, not truth.
 
@@ -45,7 +45,7 @@
 
 ### Changed
 
-- This repository is the only copy of cited. The sous marketplace installs it from here with a `github` source pinned to one commit (2e5552b).
+- The docs called this repository the only copy of cited, installed by the sous marketplace at a pinned commit (2e5552b). That was wrong: see 0.5.2.
 - Agent harness: `.claude/CLAUDE.md` (it moved from the repo root, where `claude plugin validate --strict` fails on it), `.brigade/config.yaml` gates, and a fast-gates hook that runs on bash 3.2 (5d45401, 1082c3a, cb40f2c).
 - CI installs Claude Code 2.1.322 for `claude plugin validate --strict`. 2.1.337 fails `--strict` on the `bin/` folder (cb40f2c).
 - README: the first screen says what cited is, who it is for, the benchmark number with its interval, and one command (07ec0f8, bd29727).
