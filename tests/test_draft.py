@@ -44,11 +44,47 @@ def test_draft_claims_are_checked_and_excluded_links_are_not_fetched(tmp_path, s
     assert code == vc.EXIT_BLOCKING
 
 
-def test_a_draft_whose_only_links_are_excluded_passes(tmp_path, server, capsys):
+def test_a_draft_whose_only_links_are_excluded_is_not_a_pass(tmp_path, server, capsys):
     draft = _draft(tmp_path, server, "Read more [here]({base}/x).\n\n## Sources\n\n- [Annual report]({base}/a)\n")
-    assert vc.main([draft, *LOCAL]) == vc.EXIT_OK
+    cert = tmp_path / "cert.html"
+    assert vc.main([draft, "--certificate", str(cert), *LOCAL]) == vc.EXIT_NOTHING_CHECKED
     assert server.total_hits == 0
-    assert "2 links in the draft were not checked" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "2 links in the draft were not checked" in out and "Nothing was checked" in out
+    page = cert.read_text(encoding="utf-8")
+    assert "Nothing was checked" in page and "Every claim was quoted" not in page
+
+
+def test_a_numbered_citation_with_a_sources_list_is_checked_before_it_is_certified(tmp_path, server, capsys):
+    # The way most generated reports cite. This draft once came back as 0 claims,
+    # exit 0 and a certificate saying every claim was quoted.
+    server.add("/funding", body=OTHER)
+    server.add("/report", body=PAGE)
+    cert = tmp_path / "cert.html"
+
+    def run(body: str) -> tuple[int, dict, str]:
+        code = vc.main([_draft(tmp_path, server, body), "--certificate", str(cert), "--json", *LOCAL])
+        return code, json.loads(capsys.readouterr().out)["summary"], cert.read_text(encoding="utf-8")
+
+    sources = "\n\n## Sources\n\n[1] {base}/funding\n[2] {base}/report\n"
+    invented = "Acme Robotics raised a $12M Series A led by Sequoia in March 2025 [1]."
+
+    code, summary, page = run(f"# Market note\n\n{invented} {CLAIM[:-1]} [2]." + sources)
+    assert summary["total"] == 2
+    assert summary["counts"]["unsupported"] == 1 and summary["counts"]["verified"] == 1
+    assert code == vc.EXIT_BLOCKING
+    assert "1 claim did not check out" in page and "Every claim was quoted" not in page
+
+    code, summary, page = run(f"# Market note\n\n{CLAIM[:-1]} [2]." + sources)
+    assert summary["total"] == summary["counts"]["verified"] == 1
+    assert code == vc.EXIT_OK and "Every claim was quoted" in page
+
+
+def test_an_empty_claims_file_is_not_a_pass(tmp_path, capsys):
+    claims = tmp_path / "claims.json"
+    claims.write_text("[]", encoding="utf-8")
+    assert vc.main([str(claims), "--json", *LOCAL]) == vc.EXIT_NOTHING_CHECKED
+    assert json.loads(capsys.readouterr().out)["summary"]["exit_code"] == vc.EXIT_NOTHING_CHECKED
 
 
 def test_extract_only_never_touches_the_network(tmp_path, server, capsys):
