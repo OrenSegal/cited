@@ -74,6 +74,8 @@ class Pair:
     reason: str
     salience: int = 0
     tags: list[str] = field(default_factory=list)
+    cites: list[str] = field(default_factory=list)  # every source of a numbered marker: "[1, 2]" has two
+    missing: list[str] = field(default_factory=list)  # its numbers with no URL in the draft's Sources list
 
     def to_verifier_input(self) -> dict:
         return {"id": self.id, "claim": self.claim, "source_url": self.source_url}
@@ -491,7 +493,14 @@ def _bare_pairs(block: str, start_line: int, biblio: bool) -> Iterator[tuple[int
 
 DEFINITION = re.compile(r"^ {0,3}\[([^\]\[]+)\]:\s+\S")  # "[ref]: url", "[^2]: note with a url"
 NUMBERED_SOURCE = re.compile(r"^\s*(?:[-*+]\s+)?\[?(\d+)[\].):]+\s")  # "1. url", "[1] url" in a sources list
-MARKER = re.compile(r"\[(\^[^\]\[\s]+|\d+)\](?![(:])")  # "[1]", "[^2]", not "[1](url)" or a definition
+_NUMBERS = r"\[(?:\^[^\]\[\s]+|\d{1,3}(?:\s*[,–-]\s*\d{1,3})*)\]"  # three digits at most: "[2019-2021]" is years
+MARKER = re.compile(rf"{_NUMBERS}(?:,?\s?{_NUMBERS})*(?!\()")  # "[1]", "[^2]", "[1, 2]", "[1-3]", "[1][2]"
+_LINKED = r"\[\[\d{1,3}\]\]\(https?://[^\s)]+\)"
+LINKED_MARKER = re.compile(rf"{_LINKED}(?:,?\s?{_LINKED})*")  # "[[1]](url)"
+LINK_CODE_OR_MARKER = re.compile("|".join(p.pattern for p in (LINKED_MARKER, INLINE_LINK, CODE_SPAN, MARKER)))
+INDEXED = re.compile(r"(?<![\w.'’-])(?:[a-z]|arr(?:ay)?|matrix|\w*[^\W_]_\w*[^\W_])$")  # "a[1, 2]", "row_sum[1]"
+PLACEHOLDER = "https://cited.invalid/"  # stands in for a marker's sources until its claim is known
+AFTER_STOP = re.compile(rf"([.!?]+[\"'”’)*_]*)([ \t]*\n?[ \t]*)(\({PLACEHOLDER}\d+\))(?=\s|$)")
 REFERENCE_LINK = re.compile(r"\[([^\]\[]+)\]\[([^\]\[]*)\]")  # "[text][ref]", "[text][]"
 
 
@@ -503,15 +512,26 @@ def _first_url(line: str) -> str:
     return _trim_url(bare.group(1)) if bare else ""
 
 
-def _resolve_references(markdown: str) -> str:
+def _marker_keys(marker: str) -> list[str]:
+    """The citation numbers and footnote names in a marker: "[1, 3-5]" is 1, 3, 4 and 5."""
+    keys: list[str] = []
+    for token in re.findall(r"\^[^\]\[\s]+|\d+(?:\s*[–-]\s*\d+)?", marker):
+        ends = [] if token.startswith("^") else re.findall(r"\d+", token)
+        keys += map(str, range(int(ends[0]), int(ends[1]) + 1)) if len(ends) == 2 else [token.lower()]
+    return list(dict.fromkeys(keys))
+
+
+def _resolve_references(markdown: str) -> tuple[str, dict[str, tuple[str, list[str], list[str]]]]:
     """Rewrite numbered, footnote and reference-style citations as the inline
-    forms the rest of this module reads, keeping every line number.
+    forms the rest of this module reads, keeping every line number. Also returns
+    what each marker's placeholder URL stands for: (marker, source URLs, numbers
+    with no source).
 
     "[1]" with a numbered entry under a Sources heading, "[^2]" with a
     "[^2]: url" note, and "[text][ref]" with a "[ref]: url" definition are how
     most generated reports cite. Unresolved, such a draft yields no claims at
-    all. A marker becomes " (url)", a reference link becomes "[text](url)", and
-    definition lines are blanked, as a renderer would drop them."""
+    all. A marker becomes " (placeholder)", a reference link becomes "[text](url)",
+    and definition lines are blanked, as a renderer would drop them."""
     lines = markdown.split("\n")
     urls: dict[str, str] = {}
     biblio = False
@@ -527,12 +547,23 @@ def _resolve_references(markdown: str) -> str:
             urls.setdefault(key.lower(), url)
             if definition:
                 lines[i] = ""
-    if not urls:
-        return markdown
+    citations: dict[str, tuple[str, list[str], list[str]]] = {}
 
     def marker(m: re.Match) -> str:
-        url = urls.get(m.group(1).lower())
-        return f" ({url})" if url else m.group(0)
+        text, before, after = m.group(0), m.string[:m.start()], m.string[m.end():]
+        label = not before.strip(" \t>*+-") and (after.startswith(":") or _first_url(after))  # of a source entry
+        linked = LINKED_MARKER.fullmatch(text)
+        if not linked and (not MARKER.fullmatch(text) or label or INDEXED.search(before)):
+            return text
+        keys = [] if linked else _marker_keys(text)
+        found = list(dict.fromkeys(re.findall(r"\((.*?)\)", text) if linked else (urls[k] for k in keys if k in urls)))
+        # A footnote with no URL is a remark, not a citation. A 0 makes it an interval or an array.
+        missing = [k for k in keys if k not in urls and not k.startswith("^")]
+        if "0" in missing or not (found or missing):
+            return text
+        placeholder = f"{PLACEHOLDER}{len(citations)}"
+        citations[placeholder] = (text, found, missing)
+        return f" ({placeholder})"
 
     def reference(m: re.Match) -> str:
         url = urls.get((m.group(2) or m.group(1)).lower())
@@ -543,15 +574,16 @@ def _resolve_references(markdown: str) -> str:
         if line.lstrip().startswith("#"):
             biblio = bool(BIBLIOGRAPHIC_HEADING.match(line))
         elif not biblio:
-            lines[i] = REFERENCE_LINK.sub(reference, MARKER.sub(marker, line))
-    return "\n".join(lines)
+            lines[i] = REFERENCE_LINK.sub(reference, LINK_CODE_OR_MARKER.sub(marker, line))
+    # "It rose. [1] It fell." cites the first sentence, so the marker goes inside it.
+    return AFTER_STOP.sub(r" \3\1\2", "\n".join(lines)), citations
 
 
 def extract(markdown: str, doc_id: str = "doc") -> list[Pair]:
     """Extract and classify every link in a markdown document: inline links,
     then bare URLs (in prose, bracketed tags and table rows). Numbered,
     footnote and reference-style citations are resolved to their URLs first."""
-    markdown = _resolve_references(markdown)
+    markdown, citations = _resolve_references(markdown)
     pairs: list[Pair] = []
     seq = 0
 
@@ -635,4 +667,9 @@ def extract(markdown: str, doc_id: str = "doc") -> list[Pair]:
                 reason += "; no scheme in the draft, https:// assumed"
             pairs.append(Pair(f"{doc_id}-{seq:03d}", claim, url, bucket, link_text, line, reason, score, tags))
 
+    for pair in pairs:
+        pair.claim = re.sub(rf"\s*\({PLACEHOLDER}\d+\)", "", pair.claim).strip()  # a marker beside another link
+        if pair.source_url in citations:
+            pair.link_text, pair.cites, pair.missing = citations[pair.source_url]
+            pair.source_url = pair.cites[0] if pair.cites else ""
     return pairs

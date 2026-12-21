@@ -93,7 +93,7 @@ Input is a JSON array. `claim` and `source_url` are required; `id` (string or in
 
 ### From a markdown draft
 
-Point cited at a `.md`, `.markdown` or `.mdx` file and it finds every inline link, works out which claim each link is being asked to support, and checks those pairs the same way. Numbered markers (`[1]` with a numbered entry under a Sources heading), footnotes (`[^1]` with a `[^1]: url` note) and reference-style links (`[text][ref]`) are resolved to their URLs first.
+Point cited at a `.md`, `.markdown` or `.mdx` file and it finds every inline link, works out which claim each link is being asked to support, and checks those pairs the same way. Numbered markers (`[1]` with a numbered entry under a Sources heading), footnotes (`[^1]` with a `[^1]: url` note) and reference-style links (`[text][ref]`) are resolved to their URLs first. A grouped marker (`[1, 2]`, `[1-3]`, `[1][2]`) is one claim checked against every source it lists: one source that supports it is enough, otherwise the claim gets the best tier found. A number with no URL in the Sources list never lets a claim pass: it comes back `unverified`, or keeps the blocking tier its other sources gave it.
 
 ```bash
 cited draft.md                              # check every sourced claim in the draft
@@ -113,7 +113,7 @@ An invalid file is rejected before anything is fetched, with every problem liste
 | `low_match` | Needs review | The claim shares vocabulary with the page but is not quoted from it. A made-up claim about a real company also shares its name with the company's site, so a person must check it. | yes | yes |
 | `unsupported` | Not on page | The page loaded and is readable, and the claim, or one of its numbers or names, is not on it. The fabrication signal. | yes | yes |
 | `broken` | Broken source | The URL is invalid, refused (see Security), or unreachable, and no archived copy helped. | yes | yes |
-| `unverified` | Unverified | Never checked: the page is a PDF or binary, too thin to read (a JavaScript app, a consent wall), too large to read in full and the claim was not in the part read, or missing from an `--offline` cache. | no | yes |
+| `unverified` | Unverified | Never checked: the page is a PDF or binary, too thin to read (a JavaScript app, a consent wall), too large to read in full and the claim was not in the part read, missing from an `--offline` cache, or cited by a number that has no URL in the draft's Sources list. | no | yes |
 | `snippet_only` | Snippet-only | The site blocks scripted fetches and no archived copy exists: HTTP 429 from any site, or HTTP 403 or a bot challenge page from a site on the built-in list (reddit.com, x.com, twitter.com, linkedin.com, glassdoor.com, indeed.com). A 403 from any other site is `broken`. | no | yes |
 
 ## Exit codes
@@ -125,7 +125,7 @@ An invalid file is rejected before anything is fetched, with every problem liste
 | 2 | Usage error or invalid claims file. Nothing was fetched. |
 | 3 | `--offline` and at least one source had no cached copy, and no other code applies. |
 | 4 | An internal error while checking a claim, or `--annotate-out` or `--certificate` could not be written, and nothing was blocking. The other claims are still checked and reported. |
-| 5 | No claim was checked: the input had no claims, or no link in the draft had a claim attached. |
+| 5 | No claim was checked: the input had no claims, no link in the draft had a claim attached, or no citation number had a source. |
 | 130 | Interrupted. |
 
 ## Options
@@ -193,7 +193,7 @@ An invalid file is rejected before anything is fetched, with every problem liste
 - `summary.blocking` is `null`, `"disqualifying"` (unsupported or broken), `"needs_review"` (low_match), or `"unchecked"` (unverified or snippet_only under `--strict`).
 - `results` is in input order. `id` is the input `id` as a string, or `#<index>` when there is none.
 - `quoted` and `topical` are 0 to 1: the share of the claim's word sequences, and of its distinctive words, found on the page.
-- For a markdown draft, each result also has `line` (where the link is) and `bucket` (`checkable` or `repaired`), and the report has a top-level `draft` object: `path`, `links` (every inline link found) and `excluded` (one `{id, line, link_text, source_url, reason}` per link that was not checked).
+- For a markdown draft, each result also has `line` (where the link is) and `bucket` (`checkable` or `repaired`), and the report has a top-level `draft` object: `path`, `links` (every inline link found) and `excluded` (one `{id, line, link_text, source_url, reason}` per link that was not checked). For a marker with several sources, `source_url` is the one that decided the tier and `note` names the others; it is empty when no number in the marker has a source.
 - `checked_against` is `live`, `wayback` or `none`. `http_status` and `fetched_url` describe the live fetch (`null` if there was no response). `snapshot_url` is the Wayback capture used, if any.
 
 ## Reproducible runs and CI

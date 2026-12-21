@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 import verify_claims as vc
 from certificate import render
 
@@ -78,6 +80,49 @@ def test_a_numbered_citation_with_a_sources_list_is_checked_before_it_is_certifi
     code, summary, page = run(f"# Market note\n\n{CLAIM[:-1]} [2]." + sources)
     assert summary["total"] == summary["counts"]["verified"] == 1
     assert code == vc.EXIT_OK and "Every claim was quoted" in page
+
+
+INVENTED = "Acme Robotics raised a $12M Series A led by Sequoia in March 2025"
+SOURCES = "\n\n## Sources\n\n[1] {base}/funding\n[2] {base}/report\n[3] {base}/third\n"
+
+
+def _certify(tmp_path, server, capsys, body: str) -> tuple[int, dict, str]:
+    for path, page in (("/funding", OTHER), ("/report", PAGE), ("/third", OTHER)):
+        server.add(path, body=page)
+    cert = tmp_path / "cert.html"
+    code = vc.main([_draft(tmp_path, server, body + SOURCES), "--certificate", str(cert), "--json", *LOCAL])
+    return code, json.loads(capsys.readouterr().out), cert.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("marker", ["[1, 2]", "[1,2]", "[1-3]", "[1–3]", "[1][2]", "[1] [2]", "[1, 2-3]"])
+def test_an_invented_claim_with_a_grouped_marker_is_not_certified(tmp_path, server, capsys, marker):
+    # "[1, 2]" was once left as text: the claim went unmentioned and the rest was certified.
+    code, report, page = _certify(tmp_path, server, capsys, f"{INVENTED} {marker}. {CLAIM[:-1]} [2].")
+    assert {r["claim"]: r["tier"] for r in report["results"]} == {INVENTED + ".": "unsupported", CLAIM: "verified"}
+    assert report["summary"]["total"] == 2 and code == vc.EXIT_BLOCKING
+    assert "Acme Robotics" in page and "Every claim was quoted" not in page
+
+
+@pytest.mark.parametrize("marker", ["[1, 2]", "[2, 1]", "[1-3]", "[1][2]"])
+def test_one_supporting_source_is_enough_for_a_grouped_marker(tmp_path, server, capsys, marker):
+    code, report, page = _certify(tmp_path, server, capsys, f"{CLAIM[:-1]} {marker}.")
+    [row] = report["results"]
+    assert row["tier"] == "verified" and row["source_url"] == server.url("/report")
+    assert server.url("/funding") + " (Not on page)" in row["note"]
+    assert code == vc.EXIT_OK and "Every claim was quoted" in page
+
+
+@pytest.mark.parametrize("body, tiers, code", [
+    (f"{INVENTED} [9]. {CLAIM[:-1]} [2].", ["unverified", "verified"], vc.EXIT_OK),
+    (f"{CLAIM[:-1]} [2, 9].", ["unverified"], vc.EXIT_OK),
+    (f"{INVENTED} [1, 9].", ["unsupported"], vc.EXIT_BLOCKING),  # a missing number never improves a verdict
+    (f"{INVENTED} [8, 9].", ["unverified"], vc.EXIT_NOTHING_CHECKED),
+])
+def test_a_marker_number_with_no_source_leaves_the_claim_unchecked(tmp_path, server, capsys, body, tiers, code):
+    got, report, page = _certify(tmp_path, server, capsys, body)
+    assert [r["tier"] for r in report["results"]] == tiers
+    assert "9" in report["results"][0]["note"] and "Sources" in report["results"][0]["note"]
+    assert got == code and "Every claim was quoted" not in page
 
 
 def test_an_empty_claims_file_is_not_a_pass(tmp_path, capsys):
