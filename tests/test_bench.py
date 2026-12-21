@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_bench_numbers_match_readme():
-    out = subprocess.run([sys.executable, str(ROOT / "bench/run.py")], capture_output=True, text=True, check=True).stdout
+    out = subprocess.run([sys.executable, str(ROOT / "bench/run.py")], capture_output=True, text=True, check=True, timeout=120).stdout
     assert "caught 11 of 15 absent claims" in out
     assert "flagged 6 of 14 supported claims" in out
     assert "unsupported only: 7 of 15 absent claims (recall 0.47, 95% bootstrap CI 0.20-0.73), 0 of 14" in out

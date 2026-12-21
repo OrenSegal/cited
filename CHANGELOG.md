@@ -2,7 +2,15 @@
 
 ## Unreleased
 
+### Security
+
+- A source that failed to load was looked up on the Wayback Machine with its full URL, so a user name, password or token in it reached archive.org. The lookup now sends only the scheme, host, port and path.
+- The address of the connected socket is checked again before the request is sent, in case a later Python stops using the hook that the address check relies on.
+- New cache directories are created with mode 0700, and a cache directory that another user owns, or that its group or others can write to, is ignored.
+
 ### Changed
+
+- No retry starts that could end more than 60 seconds after the first attempt at a URL, and a host that fails 3 fetches in a row is skipped for the rest of the run. HTTP 429 does not count as a failure, so those claims stay `snippet_only`.
 
 - `bench/run.py` also prints the tier of every claim by label, recall counting `unsupported` alone with its interval, and two baselines on the same claims (flag everything; flag unless the claim is a verbatim substring of the page). The README first screen and Results state them, including that the verbatim baseline's recall is higher.
 - CI also runs the tests on Python 3.14.

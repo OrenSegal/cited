@@ -138,7 +138,7 @@ An invalid file is rejected before anything is fetched, with every problem liste
 | `--certificate PATH` | | Also write an HTML certificate of the run: a verdict, every claim with its tier and note, and (for a draft) the links that were not checked and why. |
 | `--extract-only` | off | Markdown input only. Print the claim/source pairs the draft yields and exit, with no network. |
 | `--timeout SEC` | 10 | Per-request limit, connect through last byte. |
-| `--retries N` | 2 | Retries for timeouts, connection errors, 429 and 5xx, with exponential backoff and jitter. Bot-walled sites are not retried. |
+| `--retries N` | 2 | Retries for timeouts, connection errors, 429 and 5xx, with exponential backoff and jitter. Bot-walled sites are not retried, and no retry starts that could end more than 60 seconds after the first attempt. |
 | `--concurrency N` | 4 | Claims checked in parallel. Each URL is fetched once per run, however many claims cite it. |
 | `--per-host-delay SEC` | 1.0 | Minimum gap between requests to the same host. |
 | `--no-wayback` | off | Do not look dead or empty pages up on the Wayback Machine. |
@@ -205,7 +205,7 @@ cited claims.json --cache .cited-cache            # fetches and stores every pag
 cited claims.json --cache .cited-cache --offline  # same verdicts, no network; exit 3 on a cache miss
 ```
 
-Each cache entry is one JSON file per URL. Errors that might be temporary (timeouts, 5xx, 429) are not cached. Commit the directory to pin a CI check to the pages as they were when you recorded them; delete it to re-check against today's pages. A cache directory is trusted input: whoever can write to it decides the results.
+Each cache entry is one JSON file per URL. Errors that might be temporary (timeouts, 5xx, 429) are not cached. Commit the directory to pin a CI check to the pages as they were when you recorded them; delete it to re-check against today's pages. A cache directory is trusted input: whoever can write to it decides the results. So cited ignores one that another user owns or that its group or others can write to; run `chmod -R go-w .cited-cache` if a checkout left it group-writable.
 
 ### Optional pre-ship check
 
@@ -247,7 +247,7 @@ The certificate web app (Vercel + Supabase + Stripe) is in its own repository: [
 - **English-centric.** The capitalized-name heuristic skips the claim's first word (so an invented name there passes) and ordinary openers such as "Moreover" in later sentences, misses lowercase brand names, and can flag an ordinary capitalized word the page does not use.
 - **No JavaScript.** Pages that render in the browser come back thin (`unverified`) unless their meta description or JSON-LD carries the claim, or the Wayback copy has text.
 - **Pages change.** A claim can be `verified` today and gone tomorrow, or vice versa. Every annotated entry carries `verified_at`, and `--cache` pins a run to the pages it saw.
-- **Wayback is a fallback, not an oracle.** The closest capture may be older or newer than the page you cited.
+- **Wayback is a fallback, not an oracle.** The closest capture may be older or newer than the page you cited. The lookup leaves out the query string, so for a page that is only identified by one (`?id=42`) it can find a different page.
 - **A server can show cited something different** from what it shows a person (cloaking, geo or login walls). cited reports what it was served.
 
 ### What it does not do

@@ -27,6 +27,8 @@ DEFAULT_TIMEOUT = 10.0
 DEFAULT_RETRIES = 2
 DEFAULT_PER_HOST_DELAY = 1.0
 MAX_RETRY_WAIT = 30.0
+MAX_TOTAL_TIMEOUT = 60.0   # all attempts for one URL, sleeps included
+BREAKER_THRESHOLD = 3      # consecutive failed fetches before a host is skipped
 
 WAYBACK_API = "https://archive.org/wayback/available?url="
 CACHE_FORMAT = 1
@@ -123,6 +125,16 @@ class DiskCache:
     def __init__(self, directory: Path) -> None:
         self.directory = directory
 
+    def _trusted(self) -> bool:
+        """Cache contents decide verdicts offline, so a directory another
+        user owns or can write to is ignored."""
+        try:
+            st = self.directory.stat()
+        except OSError:
+            return False
+        owner_ok = not hasattr(os, "getuid") or st.st_uid == os.getuid()
+        return owner_ok and not st.st_mode & 0o022
+
     def _path(self, kind: str, url: str) -> Path:
         digest = hashlib.sha256(f"{kind}\n{url}".encode("utf-8")).hexdigest()
         return self.directory / f"{digest}.json"
@@ -130,6 +142,9 @@ class DiskCache:
     def get(self, kind: str, url: str) -> dict[str, Any] | None:
         path = self._path(kind, url)
         if not path.exists():
+            return None
+        if not self._trusted():
+            log(f"ignoring cache {self.directory}: not owned by this user or writable by others")
             return None
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
@@ -145,7 +160,7 @@ class DiskCache:
         path = self._path(kind, url)
         record = {"cache_format": CACHE_FORMAT, "kind": kind, "url": url, "stored_at": utc_now(), "data": payload}
         try:
-            path.parent.mkdir(parents=True, exist_ok=True)
+            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
             with os.fdopen(fd, "w", encoding="utf-8") as handle:
                 json.dump(record, handle, ensure_ascii=False, indent=1, sort_keys=True)
@@ -160,6 +175,7 @@ _RESULT_FIELDS = {f.name for f in dataclasses.fields(FetchResult)}
 class Fetcher:
     def __init__(self, *, policy: FetchPolicy | None = None, timeout: float = DEFAULT_TIMEOUT,
                  retries: int = DEFAULT_RETRIES, backoff: float = 1.0, max_retry_wait: float = MAX_RETRY_WAIT,
+                 total_timeout: float = MAX_TOTAL_TIMEOUT,
                  per_host_delay: float = DEFAULT_PER_HOST_DELAY, cache_dir: Path | None = None,
                  offline: bool = False, use_wayback: bool = True,
                  sleep: Callable[[float], None] = time.sleep) -> None:
@@ -168,6 +184,8 @@ class Fetcher:
         self.retries = retries
         self.backoff = backoff
         self.max_retry_wait = max_retry_wait
+        self.total_timeout = total_timeout
+        self._failures: dict[str, int] = {}
         self.cache = DiskCache(cache_dir) if cache_dir is not None else None
         self.offline = offline
         self.use_wayback = use_wayback
@@ -220,6 +238,17 @@ class Fetcher:
 
     def _fetch_with_retries(self, url: str) -> FetchResult:
         host = host_of(url)
+        if self._failures.get(host, 0) >= BREAKER_THRESHOLD:
+            return FetchResult(error=f"skipped: {host} failed {BREAKER_THRESHOLD} fetches in a row", transient=True)
+        result = self._attempts(url, host)
+        with self._lock:
+            # 429 is the host answering; skipping it would turn snippet_only into broken.
+            down = result.transient and result.status != 429
+            self._failures[host] = self._failures.get(host, 0) + 1 if down else 0
+        return result
+
+    def _attempts(self, url: str, host: str) -> FetchResult:
+        deadline = time.monotonic() + self.total_timeout
         attempt = 0
         while True:
             self._throttle.wait(host)
@@ -231,7 +260,7 @@ class Fetcher:
                 delay = result.retry_after
             else:
                 delay = self.backoff * (2 ** attempt) + random.uniform(0, self.backoff / 4)
-            if delay > self.max_retry_wait:
+            if delay > self.max_retry_wait or time.monotonic() + delay + self.timeout > deadline:
                 return result
             self._sleep(delay)
             attempt += 1
@@ -257,7 +286,10 @@ class Fetcher:
 
     def _wayback_lookup(self, url: str) -> dict[str, str] | None:
         """The availability API's closest capture, or None if the lookup failed."""
-        response = self._fetch_with_retries(self.wayback_api + urllib.parse.quote(url, safe=""))
+        # Only scheme://host/path leaves the machine: queries and credentials can carry secrets.
+        parts = urllib.parse.urlsplit(url)
+        bare = urllib.parse.urlunsplit((parts.scheme, parts.netloc.rpartition("@")[2], parts.path, "", ""))
+        response = self._fetch_with_retries(self.wayback_api + urllib.parse.quote(bare, safe=""))
         if response.status != 200 or not response.text:
             if response.error:
                 log(f"wayback lookup failed for {url}: {response.error}")

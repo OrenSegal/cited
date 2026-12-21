@@ -25,7 +25,7 @@ gold = json.loads((ROOT / "bench/claims.json").read_text())
 proc = subprocess.run(
     [sys.executable, str(ROOT / "skills/cited/scripts/verify_claims.py"), str(ROOT / "bench/claims.json"),
      "--json", "--offline", "--cache", str(CACHE)],
-    capture_output=True, text=True)
+    capture_output=True, text=True, timeout=120)
 report = json.loads(proc.stdout)
 by_id = {r["id"]: r for r in report["results"]}
 tp = fp = fn = tn = 0

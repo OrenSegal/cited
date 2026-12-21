@@ -229,6 +229,16 @@ def _guarded(base: type, policy: FetchPolicy) -> type:
             # http.client opens every socket through this attribute (3.10-3.14).
             self._create_connection = functools.partial(_guarded_create_connection, policy=policy)
 
+        def connect(self) -> None:
+            super().connect()
+            # Self-check: if a future http.client stops using the attribute above,
+            # the connected peer is still judged before the request is sent.
+            if not _host_exempt(self.host, policy):
+                peer = _parse_ip(str(self.sock.getpeername()[0]))
+                if peer is None or is_blocked_ip(peer):
+                    self.close()
+                    raise BlockedURL(f"host {self.host} connected to non-public address {peer}")
+
     return Guarded
 
 
