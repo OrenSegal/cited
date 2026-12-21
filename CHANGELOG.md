@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.5.2 (unreleased)
+
+### Security
+
+- With `--proxy-from-env`, a host that cited could not resolve itself was handed to the proxy unchecked. It is now refused. Where only the proxy can resolve names, every source comes back `broken` with "could not be resolved".
+- A source that failed to load was looked up on the Wayback Machine with its full URL, so a user name, password or token in it reached archive.org. The lookup now sends only the scheme, host, port and path.
+- The address of the connected socket is checked again before the request is sent, in case a later Python stops using the hook that the address check relies on.
+- New cache directories are created with mode 0700, and a cache directory that another user owns, or that its group or others can write to, is ignored.
+
+### Changed
+
+- No retry starts that could end more than 60 seconds after the first attempt at a URL, and a host that fails 3 fetches in a row is skipped for the rest of the run. HTTP 429 does not count as a failure, so those claims stay `snippet_only`.
+- `bench/run.py` also prints the tier of every claim by label, recall counting `unsupported` alone with its interval, and two baselines on the same claims (flag everything; flag unless the claim is a verbatim substring of the page). The README first screen and Results state them, including that the verbatim baseline's recall is higher.
+- CI also runs the tests on Python 3.14.
+- README, `.claude/CLAUDE.md` and `docs/decisions.md` said the sous marketplace installs this repository at a pinned commit. It does not: sous `main` ships its own copy, `plugins/cited` at 0.5.0. The docs now say so.
+- README: the tier table said any HTTP 403 gives `snippet_only`. It does only for the sites on the built-in list; a 403 from another site is `broken`. The table now says so.
+- The plugin manifest no longer lists `fact-checking` as a keyword: cited checks containment, not truth.
+
+### Fixed
+
+- A run that checked no claims (an empty claims file, or a draft where no link had a claim attached) exited 0 and its certificate read "Every claim was quoted from its cited source". It now exits 5 and the certificate reads "Nothing was checked".
+- Drafts that cite with numbered markers and a Sources list, footnotes or reference-style links yielded no claims. The extractor now resolves those to their URLs.
+- A claim cited with a grouped marker (`[1, 2]`, `[1-3]`) was not extracted, so a certificate could say "Every claim was quoted" and never mention it. It is now checked against each source the marker lists, and one that supports it is enough. A claim whose number has no URL in the Sources list is reported as `unverified` instead of being left out, and a marker after the full stop (`It rose.[1]`) goes with the sentence before it.
+- A claim came back `verified` when its number matched only footnote markers (`12` against `1,2`), another currency (`€40 million` against `$40 million`) or the opposite sign (`5%` against `-5%`). A comma now joins digits only as a thousands separator, and a number the page writes only with another currency symbol or sign is reported as not on the page.
+- A claim assembled from phrases in different parts of a page came back `verified`. The quoted score now counts only word sequences found in one passage, and a name that is on the page but not near that passage sends the claim to `low_match`. Benchmark after the change (`python3 bench/run.py`): 11 of 15 absent claims flagged (was 10), 6 of 14 supported claims flagged (was 5).
+- A true claim came back `unsupported` when the page was minified HTML (text of adjacent table cells, list items, headings and paragraphs was joined with no space), used the possessive of a name (`Sequoia's` against `Sequoia`), or wrote a number as `15 per cent`, `0.50` or `.5`.
+- A response sent with `Content-Encoding: gzip` despite `Accept-Encoding: identity` had its compressed bytes scored as page text. It is now `unverified`.
+- `--timeout` did not bound a request: a server sending its headers one byte at a time held a fetch open for as long as it kept sending (`test_trickled_headers_are_cut_off_by_the_total_timeout`). A timer now shuts the request's sockets down at the timeout.
+- A page declaring `charset=undefined` or `charset=idna`, in its Content-Type or a `<meta>` tag, raised `UnicodeError` out of `fetch_page`. Those codecs now fall through like an unknown charset.
+- With `--proxy-from-env`, a percent-escaped host (`https://%31%32%37.0.0.1/`) passed the address check and was sent to the proxy as `CONNECT 127.0.0.1:443`. Hosts containing `%` are refused in every mode.
+
 ## 0.5.1
 
 ### Added
@@ -15,7 +46,7 @@
 
 ### Changed
 
-- This repository is the only copy of cited. The sous marketplace installs it from here with a `github` source pinned to one commit (2e5552b).
+- The docs called this repository the only copy of cited, installed by the sous marketplace at a pinned commit (2e5552b). That was wrong: see 0.5.2.
 - Agent harness: `.claude/CLAUDE.md` (it moved from the repo root, where `claude plugin validate --strict` fails on it), `.brigade/config.yaml` gates, and a fast-gates hook that runs on bash 3.2 (5d45401, 1082c3a, cb40f2c).
 - CI installs Claude Code 2.1.322 for `claude plugin validate --strict`. 2.1.337 fails `--strict` on the `bin/` folder (cb40f2c).
 - README: the first screen says what cited is, who it is for, the benchmark number with its interval, and one command (07ec0f8, bd29727).

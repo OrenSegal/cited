@@ -33,7 +33,7 @@ TIER_MEANING = {
     TIER_VERIFIED: "The claim's wording was found on the page it cites.",
     TIER_LOW_MATCH: "The page covers this subject, but not in these words. A person should read it.",
     TIER_SNIPPET_ONLY: "The source blocks automated readers. Not a mark against the claim.",
-    TIER_UNVERIFIED: "The page returned no readable text to check against.",
+    TIER_UNVERIFIED: "There was no readable text to check against, or a citation number has no source in the draft.",
     TIER_UNSUPPORTED: "The source was read and the claim is not in it. This is the fabrication signal.",
     TIER_BROKEN: "The cited page could not be reached, live or archived.",
 }
@@ -123,6 +123,9 @@ def _link(url: Any) -> str:
 
 
 def _verdict(counts: Counter, strict: bool) -> tuple[str, str, str]:
+    if not sum(counts.values()):
+        return ("warn", "Nothing was checked",
+                "No claim with a source was found, so this page says nothing about the document.")
     reason = blocking_reason(counts, strict=strict)
     bad = counts[TIER_UNSUPPORTED] + counts[TIER_BROKEN]
     if reason == "disqualifying":
@@ -139,8 +142,8 @@ def _verdict(counts: Counter, strict: bool) -> tuple[str, str, str]:
         title = f"{plural(unchecked, 'claim')} {agree(unchecked, 'was', 'were')} never checked"
         title += "" if reason else ", nothing else blocks"
         return ("warn", title,
-                f"{plural(unchecked, 'source')} could not be read as text (a PDF, a thin page, or a site that blocks "
-                "automated readers). Those claims need a person.")
+                "Their source could not be read as text (a PDF, a thin page, or a site that blocks automated readers), "
+                "or a citation number has no source in the draft. Those claims need a person.")
     return ("ok", "Every claim was quoted from its cited source",
             "Each sourced claim was re-fetched and its wording found on the page.")
 

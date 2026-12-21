@@ -60,6 +60,7 @@ EXIT_BLOCKING = 1
 EXIT_USAGE = 2
 EXIT_OFFLINE_MISS = 3
 EXIT_INTERNAL_ERROR = 4
+EXIT_NOTHING_CHECKED = 5
 EXIT_INTERRUPTED = 130
 
 EXIT_CODES = {
@@ -69,6 +70,8 @@ EXIT_CODES = {
     EXIT_OFFLINE_MISS: "--offline and at least one source had no cached copy, and no other code applies.",
     EXIT_INTERNAL_ERROR: "An internal error while checking a claim, or --annotate-out or --certificate could not be written, "
                          "and nothing was blocking. The other claims are still checked and reported.",
+    EXIT_NOTHING_CHECKED: "No claim was checked: the input had no claims, no link in the draft had a claim attached, "
+                          "or no citation number had a source.",
     EXIT_INTERRUPTED: "Interrupted.",
 }
 
@@ -223,16 +226,22 @@ def load_draft(source: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]],
     except OSError as exc:
         raise InputError([f"{source}: cannot read ({exc.strerror or exc})"]) from None
     pairs = extract(text, Path(source).stem)
-    entries = [{"id": p.id, "claim": p.claim, "source_url": p.source_url, "line": p.line, "bucket": p.bucket}
+    entries = [{"id": p.id, "claim": p.claim, "source_url": p.source_url, "line": p.line, "bucket": p.bucket,
+                **({"cites": p.cites, "missing": p.missing} if len(p.cites) > 1 or p.missing else {})}
                for p in pairs if p.bucket != "excluded"]
     excluded = [{"id": p.id, "line": p.line, "link_text": p.link_text, "source_url": p.source_url, "reason": p.reason}
                 for p in pairs if p.bucket == "excluded"]
     return entries, excluded, len(pairs)
 
 
+def _missing_note(missing: list[str]) -> str:
+    return f"no URL in the draft's Sources list for {', '.join(f'[{n}]' for n in missing)}"
+
+
 def _print_pairs(entries: list[dict[str, Any]], excluded: list[dict[str, Any]]) -> None:
     head = {"checkable": "CHECK ", "repaired": "REPAIR", "excluded": "SKIP  "}
-    rows = sorted([(e["line"], e["bucket"], e["claim"], e["source_url"], "") for e in entries]
+    rows = sorted([(e["line"], e["bucket"], e["claim"], ", ".join(e.get("cites", [e["source_url"]])),
+                    _missing_note(e["missing"]) if e.get("missing") else "") for e in entries]
                   + [(x["line"], "excluded", x["link_text"], x["source_url"], x["reason"]) for x in excluded])
     for line, bucket, text, url, reason in rows:
         print(f"{head[bucket]} L{line:<4} {text[:110]}")
@@ -333,6 +342,28 @@ def _check_entry(index: int, entry: dict[str, Any], fetcher: Fetcher) -> Verdict
                        internal_error=True)
 
 
+def _check_cited(index: int, entry: dict[str, Any], fetcher: Fetcher) -> Verdict:
+    """Check a draft's claim against every source its marker lists ("[1, 2]").
+    One source that supports it is enough, so the least severe verdict stands and
+    its URL becomes the entry's source_url. A number with no source never improves
+    a verdict, and keeps the claim from passing."""
+    checked = [(url, _check_entry(index, {**entry, "source_url": url}, fetcher))
+               for url in entry.get("cites", [entry["source_url"]])]
+    if not checked:
+        return Verdict(TIER_UNVERIFIED, _missing_note(entry["missing"]))
+    url, verdict = max(checked, key=lambda c: (TIERS.index(c[1].tier), c[1].quoted))
+    entry["source_url"] = url
+    notes = [verdict.note] if verdict.note else []
+    if others := [f"{u} ({TIER_LABELS[v.tier]})" for u, v in checked if u != url]:
+        notes.append("also cited: " + ", ".join(others))
+    if entry.get("missing"):
+        notes.append(_missing_note(entry["missing"]))
+        if not is_blocking(verdict.tier):
+            verdict.tier = TIER_UNVERIFIED
+    verdict.note = "; ".join(notes)
+    return verdict
+
+
 def check_entries(entries: list[dict[str, Any]], fetcher: Fetcher, *, concurrency: int = DEFAULT_CONCURRENCY,
                   strict: bool = False, draft: bool = False) -> tuple[list[dict[str, Any]], dict[str, int], list[Verdict]]:
     """Check every entry and return (rows, counts per tier, verdicts). Rows are
@@ -340,7 +371,8 @@ def check_entries(entries: list[dict[str, Any]], fetcher: Fetcher, *, concurrenc
     verification_tier, verification_note and verified_at."""
     pool = ThreadPoolExecutor(max_workers=concurrency)
     try:
-        futures = [pool.submit(_check_entry, i, entry, fetcher) for i, entry in enumerate(entries)]
+        check = _check_cited if draft else _check_entry
+        futures = [pool.submit(check, i, entry, fetcher) for i, entry in enumerate(entries)]
         verdicts = [future.result() for future in futures]
     except KeyboardInterrupt:
         pool.shutdown(wait=False, cancel_futures=True)
@@ -392,6 +424,8 @@ def _print_table(rows: list[dict[str, Any]], counts: dict[str, int], offline_mis
         print(f"{row['id'][:26]:<26} {row['label']:<14} {row['quoted']:>6.2f} {row['topical']:>7.2f}  {row['source_url']}")
     summary = ", ".join(f"{counts[t]} {TIER_LABELS[t].lower()}" for t in TIERS if counts.get(t)) or "none"
     print(f"\n{plural(len(rows), 'claim')} checked: {summary}.")
+    if not rows:
+        print("\nNothing was checked, so this run says nothing about the document.")
     if n := counts.get(TIER_UNSUPPORTED):
         print(f"\n{plural(n, 'claim')} {agree(n, 'is', 'are')} NOT ON THE PAGE {agree(n, 'it cites', 'they cite')}. "
               "The source loaded and was readable, and the claim isn't in it: treat as fabricated until proven otherwise.")
@@ -464,6 +498,8 @@ def main(argv: list[str] | None = None) -> int:
     internal_errors = sum(v.internal_error for v in verdicts)
     reason = blocking_reason(counts, strict=args.strict)
     code = _exit_code(reason, offline_misses, internal_errors)
+    if code == EXIT_OK and not any(row["source_url"] for row in rows):
+        code = EXIT_NOTHING_CHECKED  # a run with no source to read proves nothing, so it must not read as a pass
 
     annotated = False
     if args.annotate_out:

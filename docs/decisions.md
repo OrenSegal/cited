@@ -53,8 +53,8 @@ verbatim quote inside a long page scores near zero.
 
 **Consequences.** Matching is lexical. Negation, qualifiers, numbers written
 as words and swapped lowercase words are invisible to it (README
-"Limitations"). The labelled benchmark measures that: recall 0.67 on 15
-unsupported claims, 5 of 14 supported claims sent to a person. The README
+"Limitations"). The labelled benchmark measures that: recall 0.73 on 15
+unsupported claims, 6 of 14 supported claims sent to a person. The README
 points to an LLM or NLI entailment check as a separate tool for judging
 paraphrases; whether one was considered for cited itself is not recorded.
 
@@ -123,10 +123,8 @@ gate. The placeholder Buy link was replaced by hiding the links.
 **Consequences.** The app can be deployed before Stripe exists. With the lane
 on, each demo uses a rate-limit slot (10 per address per 10 minutes) and
 fetches up to N sources; nothing else bounds it, so N should stay small. The
-app is not deployed yet. Until 2026-12-05 the copy of cited inside sous
-shipped without `hosted/` (sous PR #30). sous now installs this repository
-itself (sous `docs/decisions.md`, entry 6), so a plugin install has `hosted/`
-on disk. The plugin never runs it. The Stripe webhook is still tested only
+app is not deployed yet. The copy of cited inside sous (`plugins/cited`)
+ships without `hosted/` (sous PR #30). The Stripe webhook is still tested only
 against a fixture. On 2026-12-05 `hosted/`, `api/index.py`, `vercel.json` and
 the hosted tests moved to OrenSegal/cited-hosted with their history, so a
 plugin install no longer has them.

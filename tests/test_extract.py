@@ -15,6 +15,80 @@ def buckets(md):
     return {p.link_text: (p.bucket, p.claim) for p in extract(md, "t")}
 
 
+class ReferenceStyleCitations(unittest.TestCase):
+    """Numbered, footnote and reference-style citations resolve to their URLs.
+    Unresolved, a report that cites this way yields no claims and nothing is checked."""
+
+    DRAFT = (
+        "Acme raised $12 million from Sequoia in March [1]. Revenue grew 400% last year[^2].\n"
+        "Globex was fined for fraud, according to [the regulator][reg].\n\n"
+        "Scores are in array[0] and [1](https://example.com/inline) is already a link.\n\n"
+        "## Sources\n\n"
+        "1. [Acme press release](https://example.com/press)\n\n"
+        "[^2]: Annual report, https://example.com/annual\n"
+        "[reg]: https://example.com/regulator\n"
+    )
+
+    def checked(self):
+        return {p.source_url: (p.claim, p.line) for p in extract(self.DRAFT, "t") if p.bucket != "excluded"}
+
+    def test_each_style_yields_its_claim_on_its_line(self):
+        self.assertEqual(self.checked(), {
+            "https://example.com/press": ("Acme raised $12 million from Sequoia in March.", 1),
+            "https://example.com/annual": ("Revenue grew 400% last year.", 1),
+            "https://example.com/regulator": ("Globex was fined for fraud, according to the regulator.", 2),
+        })
+
+    def test_the_sources_list_itself_stays_bibliography(self):
+        listed = [p for p in extract(self.DRAFT, "t") if p.line == 8]
+        self.assertEqual([p.bucket for p in listed], ["excluded"])
+
+    def test_a_marker_with_no_definition_is_a_claim_with_no_source(self):
+        [pair] = extract("The total rose again this year [7].", "t")
+        self.assertEqual((pair.claim, pair.source_url, pair.missing), ("The total rose again this year.", "", ["7"]))
+
+
+class GroupedMarkers(unittest.TestCase):
+    SOURCES = "\n\n## Sources\n\n1. https://example.com/a\n2. https://example.com/b\n3. https://example.com/c\n"
+
+    def cited(self, text):
+        return [(p.claim, [u[-1] for u in p.cites], p.missing)
+                for p in extract(text + self.SOURCES, "t") if p.bucket != "excluded"]
+
+    def test_a_group_is_one_claim_with_every_listed_source(self):
+        for marker, urls in (("[1, 2]", "ab"), ("[1,2]", "ab"), ("[1-3]", "abc"), ("[1][2]", "ab"), ("[1], [3]", "ac"),
+                             ("[1, 2-3]", "abc"), ("[2, 2]", "b")):
+            for gap in (" ", ""):
+                self.assertEqual(self.cited(f"Acme raised $12 million in March{gap}{marker}."),
+                                 [("Acme raised $12 million in March.", list(urls), [])], marker)
+
+    def test_a_marker_after_the_full_stop_belongs_to_the_sentence_before(self):
+        for gap in ("", " ", "\n"):
+            self.assertEqual(self.cited(f"Acme raised $12 million in March.{gap}[1, 2] Revenue grew 400% last year.{gap}[3]"),
+                             [("Acme raised $12 million in March.", ["a", "b"], []),
+                              ("Revenue grew 400% last year.", ["c"], [])], repr(gap))
+
+    def test_linked_numbers_are_a_marker_too(self):
+        self.assertEqual(self.cited("Acme raised $12 million in March [[1]](https://example.com/x)[[2]](https://example.com/y)."),
+                         [("Acme raised $12 million in March.", ["x", "y"], [])])
+
+    def test_a_missing_number_is_named(self):
+        self.assertEqual(self.cited("Acme raised $12 million in March [2, 9]."),
+                         [("Acme raised $12 million in March.", ["b"], ["9"])])
+
+    def test_brackets_that_are_not_citations_are_left_alone(self):
+        for text in ("The value of a[1, 2] is read before array[1] and row_sum[1-3] are.",
+                     "Revenue grew steadily over the period [2019-2021] and again [2023].",
+                     "The score is a probability in [0, 1] for each row.",
+                     "The call `grid [1, 2]` returns one cell of the table.",
+                     "```\nAcme raised $12 million in March [1, 2].\n```"):
+            self.assertEqual(self.cited(text), [], text)
+
+    def test_a_marker_stays_out_of_a_neighbouring_links_claim(self):
+        text = "The [annual report](https://example.com/r) says revenue rose 40% in 2025 [1, 2]."
+        self.assertIn("The annual report says revenue rose 40% in 2025.", [c for c, _, _ in self.cited(text)])
+
+
 class NavigationalLinks(unittest.TestCase):
     """A link with no claim can never pass containment, so it must never fail it."""
 
