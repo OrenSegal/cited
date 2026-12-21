@@ -5,6 +5,9 @@
 ### Changed
 
 - `bench/run.py` also prints the tier of every claim by label, recall counting `unsupported` alone with its interval, and two baselines on the same claims (flag everything; flag unless the claim is a verbatim substring of the page). The README first screen and Results state them, including that the verbatim baseline's recall is higher.
+- CI also runs the tests on Python 3.14.
+- README: the tier table said any HTTP 403 gives `snippet_only`. It does only for the sites on the built-in list; a 403 from another site is `broken`. The table now says so.
+- The plugin manifest no longer lists `fact-checking` as a keyword: cited checks containment, not truth.
 
 ### Fixed
 
