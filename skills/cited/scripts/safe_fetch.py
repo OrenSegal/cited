@@ -327,7 +327,8 @@ class _GuardedRedirectHandler(urllib.request.HTTPRedirectHandler):
 
 def _resolution_problem(url: str, policy: FetchPolicy) -> str | None:
     """Proxy mode only: the proxy connects, so the best we can do is resolve
-    the target ourselves first. A rebinding DNS answer can still differ."""
+    the target ourselves first. A rebinding DNS answer can still differ
+    (residual risk, see SECURITY.md); a failed lookup is a refusal."""
     parsed = urllib.parse.urlsplit(url)
     host = parsed.hostname or ""
     port = parsed.port or (443 if parsed.scheme.lower() == "https" else 80)
@@ -335,8 +336,8 @@ def _resolution_problem(url: str, policy: FetchPolicy) -> str | None:
         _resolve_checked(host, port, policy)
     except BlockedURL as exc:
         return str(exc)
-    except OSError:
-        return None  # let the proxy report resolution failures
+    except OSError as exc:
+        return f"host {host} could not be resolved ({exc})"  # fail closed: the proxy would resolve it again unchecked
     return None
 
 

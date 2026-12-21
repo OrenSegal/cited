@@ -310,7 +310,8 @@ def test_proxy_mode_does_not_ask_the_server_to_close(server, monkeypatch):
     for name in ("no_proxy", "NO_PROXY"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("http_proxy", server.url())
-    result = safe_fetch.fetch_page("http://site.example/rfc", 5, safe_fetch.FetchPolicy(use_env_proxy=True))
+    with fake_dns({"site.example": "93.184.216.34"}):
+        result = safe_fetch.fetch_page("http://site.example/rfc", 5, safe_fetch.FetchPolicy(use_env_proxy=True))
     assert seen == ["keep-alive"]
     assert not result.error, result.error
     assert result.text.count("four domain names are reserved") == 200
@@ -366,6 +367,15 @@ def test_proxy_mode_checks_where_a_redirect_resolves_before_following_it(server,
         result = safe_fetch.fetch_page("http://site.example/start", 3, policy)
     assert result.blocked and "10.0.0.5" in result.error
     assert server.hits["http://intranet.example/secret"] == 0
+
+
+def test_proxy_mode_refuses_a_host_it_cannot_resolve(monkeypatch):
+    # The proxy would resolve it again later; a failed pre-check must not mean "allowed".
+    def boom(*a, **k):
+        raise socket.gaierror("no such host")
+    monkeypatch.setattr(socket, "getaddrinfo", boom)
+    result = safe_fetch.fetch_page("http://nowhere.example/", 2, safe_fetch.FetchPolicy(use_env_proxy=True))
+    assert result.blocked and "resolve" in result.error
 
 
 def test_connection_to_a_blocked_peer_is_refused_even_if_the_create_connection_hook_is_ignored(server, monkeypatch):

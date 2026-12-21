@@ -4,6 +4,7 @@
 
 ### Security
 
+- With `--proxy-from-env`, a host that cited could not resolve itself was handed to the proxy unchecked. It is now refused. Where only the proxy can resolve names, every source comes back `broken` with "could not be resolved".
 - A source that failed to load was looked up on the Wayback Machine with its full URL, so a user name, password or token in it reached archive.org. The lookup now sends only the scheme, host, port and path.
 - The address of the connected socket is checked again before the request is sent, in case a later Python stops using the hook that the address check relies on.
 - New cache directories are created with mode 0700, and a cache directory that another user owns, or that its group or others can write to, is ignored.
