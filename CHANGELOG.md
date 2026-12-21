@@ -17,6 +17,9 @@
 - A claim assembled from phrases in different parts of a page came back `verified`. The quoted score now counts only word sequences found in one passage, and a name that is on the page but not near that passage sends the claim to `low_match`. Benchmark after the change (`python3 bench/run.py`): 11 of 15 absent claims flagged (was 10), 6 of 14 supported claims flagged (was 5).
 - A true claim came back `unsupported` when the page was minified HTML (text of adjacent table cells, list items, headings and paragraphs was joined with no space), used the possessive of a name (`Sequoia's` against `Sequoia`), or wrote a number as `15 per cent`, `0.50` or `.5`.
 - A response sent with `Content-Encoding: gzip` despite `Accept-Encoding: identity` had its compressed bytes scored as page text. It is now `unverified`.
+- `--timeout` did not bound a request: a server sending its headers one byte at a time held a fetch open for as long as it kept sending (`test_trickled_headers_are_cut_off_by_the_total_timeout`). A timer now shuts the request's sockets down at the timeout.
+- A page declaring `charset=undefined` or `charset=idna`, in its Content-Type or a `<meta>` tag, raised `UnicodeError` out of `fetch_page`. Those codecs now fall through like an unknown charset.
+- With `--proxy-from-env`, a percent-escaped host (`https://%31%32%37.0.0.1/`) passed the address check and was sent to the proxy as `CONNECT 127.0.0.1:443`. Hosts containing `%` are refused in every mode.
 
 ## 0.5.1
 
